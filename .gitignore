@@ -1,0 +1,13 @@
+# Secrets
+*.key
+*.pem
+*.env
+*credentials*.json
+
+# Terraform
+.terraform/
+*.tfstate*
+*.tfvars
+
+# Captures non masquées
+captures-brutes/
