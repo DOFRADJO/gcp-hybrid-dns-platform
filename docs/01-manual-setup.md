@@ -13,6 +13,22 @@ Trois règles sur quatre sont ouvertes à tout Internet : réseau supprimé.
 
 ![Pare-feu avant](images/01-firewall-avant.png)
 
+## Suppression du réseau default
+
+> Action définitive. Vérifier d'abord qu'aucune ressource n'utilise ce réseau.
+
+Les règles de pare-feu doivent être supprimées avant le réseau.
+
+```bash
+gcloud compute firewall-rules delete \
+  default-allow-icmp default-allow-internal \
+  default-allow-rdp default-allow-ssh --quiet
+
+gcloud compute networks delete default --quiet
+```
+
+Vérification : `gcloud compute networks list` ne doit plus afficher `default`.
+
 ## Réseau
 
 ```bash
