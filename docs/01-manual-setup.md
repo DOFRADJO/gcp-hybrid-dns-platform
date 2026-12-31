@@ -10,3 +10,22 @@
 | default-allow-ssh | 0.0.0.0/0 | tcp:22 |
 
 Trois règles sur quatre sont ouvertes à tout Internet : réseau supprimé.
+
+![Pare-feu avant](images/01-firewall-avant.png)
+
+## Réseau
+
+```bash
+gcloud compute networks create dns-vpc --subnet-mode=custom
+gcloud compute networks subnets create dns-subnet \
+  --network=dns-vpc --region=us-central1 --range=10.10.0.0/24
+```
+
+## Pare-feu après
+
+| Règle | Source | Autorise | Cible |
+|---|---|---|---|
+| allow-iap-ssh | 35.235.240.0/20 (IAP) | tcp:22 | vm-dns |
+| allow-dns-internal | 10.10.0.0/24 | tcp:53, udp:53 | vm-dns |
+
+![Pare-feu après](images/02-firewall-apres.png)
