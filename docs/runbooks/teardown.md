@@ -22,10 +22,12 @@ gcloud compute routers nats delete dns-nat \
 L'ordre compte : une ressource utilisée ne peut pas être supprimée.
 
 ```bash
+gcloud dns managed-zones delete office-dtambou --quiet
 gcloud compute instances delete ns1 --zone=us-central1-a --quiet
 gcloud compute instances delete ns2 --zone=us-central1-b --quiet
 gcloud compute routers delete dns-router --region=us-central1 --quiet
-gcloud compute firewall-rules delete allow-iap-ssh allow-dns-internal --quiet
+gcloud compute firewall-rules delete \
+  allow-iap-ssh allow-dns-internal allow-cloud-dns --quiet
 gcloud compute networks subnets delete dns-subnet --region=us-central1 --quiet
 gcloud compute networks delete dns-vpc --quiet
 ```
@@ -39,6 +41,8 @@ for T in instances disks snapshots addresses routers firewall-rules networks; do
   echo "--- $T"
   gcloud compute $T list --format="value(name)"
 done
+echo "--- zones DNS"
+gcloud dns managed-zones list --format="value(name)"
 ```
 
 ## 4. Suppression du projet (administrateur)

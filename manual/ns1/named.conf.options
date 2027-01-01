@@ -4,11 +4,15 @@
 // which could be abused for DDoS amplification.
 acl internal { 127.0.0.1; 10.10.0.0/24; };
 
+// Cloud DNS forwards office.dtambou queries from this Google range.
+// It may query our zone, but not use us as a recursive resolver.
+acl cloud-dns { 35.199.192.0/19; };
+
 options {
     directory "/var/cache/bind";
 
     recursion yes;
-    allow-query { internal; };
+    allow-query { internal; cloud-dns; };
     allow-recursion { internal; };
 
     // Denied by default. Each zone opts in with a TSIG key.
