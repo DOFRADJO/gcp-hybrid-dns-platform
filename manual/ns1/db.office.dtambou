@@ -1,0 +1,19 @@
+; Edit this file on ns1 only, then increase the serial:
+; otherwise ns2 will not detect the change.
+$TTL 3600
+@   IN  SOA ns1.office.dtambou. admin.office.dtambou. (
+        2026123101 ; serial (YYYYMMDDNN)
+        3600       ; refresh: ns2 checks for changes every hour
+        900        ; retry: 15 min if ns1 is unreachable
+        604800     ; expire: ns2 can serve alone for 7 days
+        300 )      ; negative cache: 5 min
+
+; Full names must end with a dot, or BIND appends the zone name again.
+@        IN  NS  ns1.office.dtambou.
+@        IN  NS  ns2.office.dtambou.
+
+ns1      IN  A   10.10.0.10
+ns2      IN  A   10.10.0.11
+
+; Example record: no real device behind this address.
+printer  IN  A   10.10.0.50

@@ -1,0 +1,9 @@
+// TSIG secret, generated on ns1. Never commit this file.
+include "/etc/bind/transfer.key";
+
+zone "office.dtambou" {
+    type primary;
+    file "/etc/bind/db.office.dtambou";
+    // Only a server holding the key can copy the whole zone.
+    allow-transfer { key "transfer-key"; };
+};
