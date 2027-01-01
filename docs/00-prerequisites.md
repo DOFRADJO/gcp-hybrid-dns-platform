@@ -10,7 +10,7 @@ Isoler la démo dans son propre projet et n'utiliser aucun compte administrateur
 |---|---|
 | Administrateur | Crée le projet et donne les droits |
 | `demo@DOMAIN` | Compte quotidien, lecture seule |
-| `deployer` | Crée le réseau et les VM |
+| `deployer` | Crée le réseau, les VM et la zone DNS |
 | `vm-dns` | Identité des serveurs DNS, sans aucun rôle |
 
 ## 1. Dossier et projet (administrateur)
@@ -31,7 +31,8 @@ gcloud config set project PROJECT_ID
 ```bash
 gcloud services enable compute.googleapis.com iap.googleapis.com \
   iam.googleapis.com iamcredentials.googleapis.com \
-  oslogin.googleapis.com cloudresourcemanager.googleapis.com
+  oslogin.googleapis.com cloudresourcemanager.googleapis.com \
+  dns.googleapis.com
 
 gcloud iam service-accounts create deployer --display-name="Deployer"
 gcloud iam service-accounts create vm-dns --display-name="VM DNS"
@@ -42,7 +43,7 @@ gcloud iam service-accounts create vm-dns --display-name="VM DNS"
 ```bash
 SA=PROJECT_ID.iam.gserviceaccount.com
 
-for R in compute.networkAdmin compute.securityAdmin compute.instanceAdmin.v1; do
+for R in compute.networkAdmin compute.securityAdmin compute.instanceAdmin.v1 dns.admin; do
   gcloud projects add-iam-policy-binding PROJECT_ID \
     --member="serviceAccount:deployer@$SA" --role="roles/$R" --condition=None
 done

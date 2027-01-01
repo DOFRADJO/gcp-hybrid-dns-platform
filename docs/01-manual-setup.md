@@ -68,6 +68,8 @@ create_dns_vm ns1 us-central1-a 10.10.0.10
 create_dns_vm ns2 us-central1-b 10.10.0.11
 ```
 
+![VM sans IP publique](images/06-vm-sans-ip-publique.png)
+
 ## Accès SSH (administrateur)
 
 `demo` n'accède qu'à ns1 et ns2, sur le port 22, via IAP.
@@ -166,12 +168,53 @@ s1 'sudo systemctl start named'
 2. ns2 répond toujours pour le réseau interne.
 3. ns2 résout aussi les noms d'Internet.
 
-**Limite :** ns2 est interrogé directement. La bascule automatique des clients n'est pas encore testée.
+Ici, ns2 est interrogé directement. La bascule des clients est testée plus bas.
+
+## Cloud DNS : utiliser ns1 et ns2 dans tout le réseau
+
+Par défaut, les VM interrogent le DNS de GCP, qui ne connaît pas `office.dtambou`. Une zone de transfert lui indique d'interroger ns1 et ns2.
+
+```bash
+gcloud compute firewall-rules create allow-cloud-dns \
+  --network=dns-vpc --direction=INGRESS --allow=tcp:53,udp:53 \
+  --source-ranges=35.199.192.0/19 \
+  --target-service-accounts=$VMDNS
+
+gcloud dns managed-zones create office-dtambou \
+  --description="Forward office.dtambou to ns1 and ns2" \
+  --dns-name="office.dtambou." --visibility=private \
+  --networks=dns-vpc --forwarding-targets=10.10.0.10,10.10.0.11 \
+  --labels=app=dns,env=demo,version=v1
+```
+
+Les noms internes sont maintenant trouvés sans préciser de serveur :
+
+![Résolution via Cloud DNS](images/07-cloud-dns-sans-arobase.png)
+
+## Bascule automatique
+
+BIND est arrêté sur ns1. Les noms demandés sont nouveaux, pour éviter une réponse en cache.
+
+```bash
+s2 'sudo rndc querylog on'
+s1 'sudo systemctl stop named'
+s1 'for N in ns1 ns2; do dig $N.office.dtambou +noall +answer +stats | grep -E "IN|Query time"; done'
+s2 'sudo journalctl -u named --since "-5 min" --no-pager | grep "query:" | grep "35.199"'
+s1 'sudo systemctl start named'
+s2 'sudo rndc querylog off'
+```
+
+![Bascule automatique](images/08-bascule-automatique.png)
+
+- Les réponses arrivent malgré la panne de ns1.
+- Les journaux montrent que Cloud DNS interroge ns2.
+
+**Limite mesurée :** environ 4 secondes par nom absent du cache pendant la panne.
 
 ## Dépannage
 
 | Symptôme | Cause et solution |
 |---|---|
-| `dig printer.office.dtambou` ne renvoie rien | La VM interroge le DNS de GCP : ajouter `@10.10.0.10` |
+| `dig printer.office.dtambou` ne renvoie rien | La zone de transfert Cloud DNS n'existe pas encore : la créer, ou ajouter `@10.10.0.10` |
 | ns2 ne voit pas une modification | Le numéro de série n'a pas été augmenté sur ns1 |
 | SSH refusé | Retirer l'impersonation : le droit est donné à `demo` |
