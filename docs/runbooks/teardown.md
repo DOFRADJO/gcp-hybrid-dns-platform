@@ -69,21 +69,26 @@ gcloud dns managed-zones list --format="value(name)"
 
 ## 4. 🔴 Supprimer le projet (administrateur)
 
-> À tester en fin de série. Tout le contenu du projet disparaît.
+> Testé le 2027-01-01. **Tout le contenu du projet disparaît.**
 
 ```bash
 source ~/dns-admin.env
 gcloud projects describe $PROJECT_ID --format="value(name,projectId)"
+```
+
+Si le nom et l'ID sont exactement ceux attendus :
+
+```bash
 gcloud projects delete $PROJECT_ID
 ```
 
-- Relire l'ID avant de confirmer.
+- Relire l'ID entre crochets avant de répondre `Y`. Au moindre doute, répondre `n`.
 - Récupération possible pendant 30 jours avec `gcloud projects undelete`.
 - L'ID ne pourra pas être réutilisé.
 
 ## 5. 🔴 Contrôle final (administrateur)
 
-- [ ] Le projet n'apparaît plus dans `gcloud projects list`
+- [ ] `gcloud projects describe $PROJECT_ID` affiche `DELETE_REQUESTED`
 - [ ] Billing > Reports : aucun nouveau coût après 48 h
 - [ ] Budget de la démo supprimé
 - [ ] Coût réel noté dans `docs/finops.md`
@@ -93,3 +98,4 @@ gcloud projects delete $PROJECT_ID
 | Symptôme | Solution |
 |---|---|
 | `403 ... instances.stop` ou `instances.delete` | Mode SSH encore actif : lancer `source ~/dns.sh` |
+| `Cannot delete an inactive project` | La suppression est déjà demandée. La liste des projets peut avoir du retard |
