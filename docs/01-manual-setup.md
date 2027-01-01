@@ -45,3 +45,133 @@ gcloud compute networks subnets create dns-subnet \
 | allow-dns-internal | 10.10.0.0/24 | tcp:53, udp:53 | vm-dns |
 
 ![Pare-feu après](images/02-firewall-apres.png)
+
+## Machines virtuelles
+
+Deux zones pour survivre à une panne de zone, aucune IP publique.
+
+```bash
+VMDNS=vm-dns@PROJECT_ID.iam.gserviceaccount.com
+
+create_dns_vm() {
+  gcloud compute instances create "$1" --zone="$2" --private-network-ip="$3" \
+    --machine-type=e2-micro --subnet=dns-subnet --no-address \
+    --image-family=debian-13 --image-project=debian-cloud \
+    --boot-disk-type=pd-standard --boot-disk-size=10GB \
+    --service-account=$VMDNS --no-scopes \
+    --metadata=enable-oslogin=TRUE \
+    --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring \
+    --labels=app=dns,env=demo,version=v1
+}
+
+create_dns_vm ns1 us-central1-a 10.10.0.10
+create_dns_vm ns2 us-central1-b 10.10.0.11
+```
+
+## Accès SSH (administrateur)
+
+`demo` n'accède qu'à ns1 et ns2, sur le port 22, via IAP.
+
+```bash
+DEMO=user:demo@DOMAIN
+
+cat > /tmp/iap-condition.yaml << 'YAML'
+title: ssh-dns-vms-only
+expression: (destination.ip == "10.10.0.10" || destination.ip == "10.10.0.11") && destination.port == 22
+YAML
+
+gcloud projects add-iam-policy-binding PROJECT_ID \
+  --member=$DEMO --role=roles/iap.tunnelResourceAccessor \
+  --condition-from-file=/tmp/iap-condition.yaml
+gcloud compute instances add-iam-policy-binding ns1 \
+  --zone=us-central1-a --member=$DEMO --role=roles/compute.osAdminLogin
+gcloud compute instances add-iam-policy-binding ns2 \
+  --zone=us-central1-b --member=$DEMO --role=roles/compute.osAdminLogin
+gcloud iam service-accounts add-iam-policy-binding $VMDNS \
+  --member=$DEMO --role=roles/iam.serviceAccountUser
+```
+
+## Installation de BIND
+
+Les VM n'ont pas d'accès à Internet. Cloud NAT est ouvert seulement pendant l'installation.
+
+```bash
+gcloud compute routers create dns-router --network=dns-vpc --region=us-central1
+gcloud compute routers nats create dns-nat \
+  --router=dns-router --region=us-central1 \
+  --auto-allocate-nat-external-ips --nat-custom-subnet-ip-ranges=dns-subnet
+```
+
+Le SSH se fait avec l'identité `demo`, sans impersonation :
+
+```bash
+gcloud config unset auth/impersonate_service_account
+
+s1() { gcloud compute ssh ns1 --zone=us-central1-a --tunnel-through-iap --command="$1"; }
+s2() { gcloud compute ssh ns2 --zone=us-central1-b --tunnel-through-iap --command="$1"; }
+
+INSTALL='sudo apt-get update -q &&
+  sudo DEBIAN_FRONTEND=noninteractive apt-get upgrade -yq &&
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq bind9 bind9-utils bind9-dnsutils'
+s1 "$INSTALL"
+s2 "$INSTALL"
+```
+
+Supprimer ensuite le NAT : voir [le runbook](runbooks/teardown.md).
+
+## Configuration
+
+Les fichiers se trouvent dans [`manual/ns1`](../manual/ns1) et [`manual/ns2`](../manual/ns2). Les copier dans `/etc/bind/` sur chaque serveur.
+
+La clé TSIG est créée sur ns1 puis envoyée à ns2, sans être affichée :
+
+```bash
+s1 'sudo sh -c "umask 077; tsig-keygen -a hmac-sha256 transfer-key > /etc/bind/transfer.key"'
+s1 'sudo cat /etc/bind/transfer.key' | s2 'sudo sh -c "umask 077; cat > /etc/bind/transfer.key"'
+s1 'sudo chown root:bind /etc/bind/transfer.key && sudo chmod 640 /etc/bind/transfer.key'
+s2 'sudo chown root:bind /etc/bind/transfer.key && sudo chmod 640 /etc/bind/transfer.key'
+```
+
+Redémarrer ns1, puis ns2 :
+
+```bash
+s1 'sudo named-checkconf -z && sudo systemctl restart named'
+s2 'sudo named-checkconf && sudo systemctl restart named'
+```
+
+## Vérification
+
+### ns1 répond pour le réseau interne et pour Internet
+
+![Résolution sur ns1](images/03-dig-ns1.png)
+
+### ns2 a copié la zone, et la copie sans clé est refusée
+
+![Transfert TSIG](images/04-transfert-tsig.png)
+
+### Test de panne
+
+BIND est arrêté sur ns1 :
+
+```bash
+s1 'sudo systemctl stop named'
+s2 'dig @10.10.0.10 printer.office.dtambou +short +time=2 +tries=1'
+s2 'dig @10.10.0.11 printer.office.dtambou +short'
+s1 'sudo systemctl start named'
+```
+
+![Test de panne](images/05-test-panne.png)
+
+1. ns1 est coupé : connexion refusée.
+2. ns2 répond toujours pour le réseau interne.
+3. ns2 résout aussi les noms d'Internet.
+
+**Limite :** ns2 est interrogé directement. La bascule automatique des clients n'est pas encore testée.
+
+## Dépannage
+
+| Symptôme | Cause et solution |
+|---|---|
+| `dig printer.office.dtambou` ne renvoie rien | La VM interroge le DNS de GCP : ajouter `@10.10.0.10` |
+| ns2 ne voit pas une modification | Le numéro de série n'a pas été augmenté sur ns1 |
+| SSH refusé | Retirer l'impersonation : le droit est donné à `demo` |

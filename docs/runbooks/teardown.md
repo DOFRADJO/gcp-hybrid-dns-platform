@@ -6,7 +6,7 @@ Ne laisser aucune ressource facturée après une session ou une démo.
 
 ## 1. Fin de session (demo)
 
-> Statut : à tester avec les VM.
+> Statut : testé le 2026-12-31.
 
 ```bash
 gcloud compute instances stop ns1 --zone=us-central1-a

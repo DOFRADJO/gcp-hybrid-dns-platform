@@ -1,0 +1,9 @@
+// Same TSIG secret as ns1. Never commit this file.
+include "/etc/bind/transfer.key";
+
+zone "office.dtambou" {
+    type secondary;
+    // Written by BIND after each transfer: do not edit by hand.
+    file "/var/cache/bind/db.office.dtambou";
+    primaries { 10.10.0.10 key "transfer-key"; };
+};

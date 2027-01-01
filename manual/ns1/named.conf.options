@@ -1,0 +1,28 @@
+// Shared by ns1 and ns2: keep both copies identical.
+
+// Only these clients may use the server. Prevents an open resolver,
+// which could be abused for DDoS amplification.
+acl internal { 127.0.0.1; 10.10.0.0/24; };
+
+options {
+    directory "/var/cache/bind";
+
+    recursion yes;
+    allow-query { internal; };
+    allow-recursion { internal; };
+
+    // Denied by default. Each zone opts in with a TSIG key.
+    allow-transfer { none; };
+
+    // GCP internal resolver: reachable without Internet access or Cloud NAT.
+    forwarders { 169.254.169.254; };
+    // Never fall back to root servers: the VMs have no Internet route.
+    forward only;
+
+    // Validation is not done here. Review before any production use.
+    dnssec-validation no;
+
+    listen-on { any; };
+    // The subnet is IPv4 only.
+    listen-on-v6 { none; };
+};
