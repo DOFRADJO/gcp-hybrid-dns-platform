@@ -4,20 +4,40 @@
 
 Ne laisser aucune ressource facturée après une session ou une démo.
 
-## 1. Fin de session (demo)
+| Situation | Section |
+|---|---|
+| Je reprends plus tard | 1. Arrêter |
+| J'ai fini la démo | 2. Supprimer, puis 3. Vérifier |
+| Je n'ai plus besoin du projet | 4. Supprimer le projet |
 
-> Statut : testé le 2026-12-31.
+Avant toute commande, charger le mode création et vérifier le projet affiché :
+
+```bash
+source ~/dns.sh
+gcloud config get-value project
+```
+
+## 1. 🟢 Arrêter en fin de session (demo)
+
+> Testé le 2026-12-31.
 
 ```bash
 gcloud compute instances stop ns1 --zone=us-central1-a
 gcloud compute instances stop ns2 --zone=us-central1-b
+```
+
+Si Cloud NAT est encore ouvert :
+
+```bash
 gcloud compute routers nats delete dns-nat \
   --router=dns-router --region=us-central1 --quiet
 ```
 
-## 2. Suppression des ressources (demo)
+`NAT not found` signifie qu'il est déjà supprimé. Les disques restent facturés, hors offre gratuite.
 
-> Statut : à tester avec les VM. Action définitive.
+## 2. 🟢 Supprimer les ressources (demo)
+
+> Testé le 2027-01-01. **Action définitive.**
 
 L'ordre compte : une ressource utilisée ne peut pas être supprimée.
 
@@ -32,9 +52,11 @@ gcloud compute networks subnets delete dns-subnet --region=us-central1 --quiet
 gcloud compute networks delete dns-vpc --quiet
 ```
 
-## 3. Vérification (demo)
+## 3. 🟢 Vérifier (demo)
 
-Chaque liste doit être vide :
+> Testé le 2027-01-01.
+
+Rien ne doit s'afficher sous les titres. Les avertissements d'impersonation sont normaux.
 
 ```bash
 for T in instances disks snapshots addresses routers firewall-rules networks; do
@@ -45,24 +67,29 @@ echo "--- zones DNS"
 gcloud dns managed-zones list --format="value(name)"
 ```
 
-## 4. Suppression du projet (administrateur)
+## 4. 🔴 Supprimer le projet (administrateur)
 
-> Statut : à tester en fin de série. Méthode la plus sûre pour ne rien oublier.
+> À tester en fin de série. Tout le contenu du projet disparaît.
 
 ```bash
-gcloud projects describe PROJECT_ID --format="value(name,projectId)"
-gcloud projects delete PROJECT_ID
+source ~/dns-admin.env
+gcloud projects describe $PROJECT_ID --format="value(name,projectId)"
+gcloud projects delete $PROJECT_ID
 ```
 
 - Relire l'ID avant de confirmer.
-- Récupération possible pendant 30 jours : `gcloud projects undelete PROJECT_ID`.
+- Récupération possible pendant 30 jours avec `gcloud projects undelete`.
 - L'ID ne pourra pas être réutilisé.
 
-## 5. Contrôle final (administrateur)
+## 5. 🔴 Contrôle final (administrateur)
 
 - [ ] Le projet n'apparaît plus dans `gcloud projects list`
 - [ ] Billing > Reports : aucun nouveau coût après 48 h
 - [ ] Budget de la démo supprimé
 - [ ] Coût réel noté dans `docs/finops.md`
 
-Conservés : organisation, dossier `demos`, utilisateur `demo`, dépôt GitHub.
+## Dépannage
+
+| Symptôme | Solution |
+|---|---|
+| `403 ... instances.stop` ou `instances.delete` | Mode SSH encore actif : lancer `source ~/dns.sh` |

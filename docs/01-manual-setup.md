@@ -171,6 +171,8 @@ gcloud compute routers nats delete dns-nat \
 
 Les fichiers commentés se trouvent dans [`manual/ns1`](../manual/ns1) et [`manual/ns2`](../manual/ns2).
 
+`git clone` s'exécute dans Cloud Shell, qui a accès à Internet. Les VM n'en ont pas : elles reçoivent les fichiers par SSH.
+
 ```bash
 source ~/dns-ssh.sh
 git clone https://github.com/DOFRADJO/gcp-hybrid-dns-platform.git ~/gcp-hybrid-dns-platform
@@ -205,6 +207,7 @@ s2 'sudo named-checkconf && sudo systemctl restart named && systemctl is-active 
 ## 9. 🔵 Vérifier les deux serveurs
 
 ```bash
+source ~/dns-ssh.sh
 s1 'dig @127.0.0.1 printer.office.dtambou +short; dig @127.0.0.1 google.com +short'
 s2 'dig @10.10.0.11 printer.office.dtambou +short'
 s2 'dig @10.10.0.10 office.dtambou AXFR'
@@ -219,6 +222,7 @@ Attendu : `10.10.0.50`, des IP publiques, `10.10.0.50`, puis `Transfer failed` c
 ## 10. 🔵 Tester la panne
 
 ```bash
+source ~/dns-ssh.sh
 s1 'sudo systemctl stop named'
 s2 'dig @10.10.0.10 printer.office.dtambou +short +time=2 +tries=1'
 s2 'dig @10.10.0.11 printer.office.dtambou +short'
@@ -258,6 +262,7 @@ s2 'dig printer.office.dtambou +short'
 Les noms demandés sont nouveaux, pour éviter une réponse en cache.
 
 ```bash
+source ~/dns-ssh.sh
 s2 'sudo rndc querylog on'
 s1 'sudo systemctl stop named'
 s1 'for N in ns1 ns2; do dig $N.office.dtambou +noall +answer +stats | grep -E "IN|Query time"; done'
@@ -271,14 +276,15 @@ s2 'sudo rndc querylog off'
 - Les réponses arrivent malgré la panne de ns1.
 - Les journaux montrent que Cloud DNS interroge ns2.
 
-**Limite mesurée :** environ 4 secondes par nom absent du cache pendant la panne.
+**Limite mesurée :** environ 4 secondes par nom absent du cache pendant la panne (4 mesures, sur deux déploiements).
 
 ## Dépannage
 
 | Symptôme | Cause et solution |
 |---|---|
-| SSH refusé | Lancer `source ~/dns-ssh.sh` : le droit est donné à demo, pas à `deployer` |
+| SSH refusé, `4033: not authorized` | Lancer `source ~/dns-ssh.sh` : le droit est donné à demo, pas à `deployer` |
 | Création refusée | Lancer `source ~/dns.sh` : seul `deployer` peut créer |
+| `disk size of under [200GB]` | Sans conséquence : un serveur DNS utilise très peu le disque |
 | `s1: command not found` | Nouvelle session : relancer `source ~/dns-ssh.sh` |
 | `dig printer.office.dtambou` ne renvoie rien | La zone Cloud DNS (étape 11) n'existe pas encore |
 | ns2 ne voit pas une modification | Le numéro de série n'a pas été augmenté sur ns1 |
